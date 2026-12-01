@@ -1,6 +1,8 @@
 # Bertahan di Rimba — Make the Best Survival Game
 
-[![make.fun bounty](https://make.fun/bounty/best-survival-game-20261130-2200)](https://make.fun/bounty/best-survival-game-20261130-2200)
+[![make.fun bounty](https://make.fun/badge/best-survival-game-20261130-2200.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
+[![rank](https://make.fun/badge/best-survival-game-20261130-2200/Octha86/makefun-survival-game/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
+[![reward](https://make.fun/badge/best-survival-game-20261130-2200/Octha86/makefun-survival-game/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200)
 
 Entry for the make.fun bounty **“Make the best survival game”**
 (https://make.fun/bounty/best-survival-game-20261130-2200) — $100 total,
