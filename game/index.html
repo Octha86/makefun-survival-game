@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bertahan di Rimba — Iskandar</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#122b18;color:#fff;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
+  #wrap{position:relative;width:100vw;height:100vh}
+  canvas{display:block;width:100%;height:100%}
+  #hud{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:10px;pointer-events:none;flex-wrap:wrap}
+  .panel{background:rgba(10,32,16,.88);border:2px solid #d9a441;border-radius:10px;padding:10px 14px;min-width:170px;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+  .panel h1{font-size:17px;color:#ffd76a;letter-spacing:.5px}
+  .panel h2{font-size:12px;color:#ffd76a;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+  .panel p{font-size:14px;line-height:1.45}
+  .bar{height:10px;background:#123;border-radius:6px;overflow:hidden;margin:3px 0 7px;border:1px solid #567}
+  .bar i{display:block;height:100%;background:#e74c3c}
+  .bar.hunger i{background:#f39c12}.bar.day i{background:#f1c40f}
+  #msg{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;background:rgba(10,32,16,.92);border:2px solid #d9a441;border-radius:14px;padding:26px 34px;display:none;max-width:560px}
+  #msg h2{color:#ffd76a;font-size:30px;margin-bottom:10px}
+  #msg p{font-size:16px;line-height:1.5;margin-bottom:14px}
+  #msg button{pointer-events:auto;cursor:pointer;background:#d9a441;color:#122b18;border:0;border-radius:8px;padding:11px 22px;font-size:16px;font-weight:700}
+  #help{position:absolute;bottom:12px;left:12px;background:rgba(10,32,16,.85);border:1px solid #d9a441;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5}
+  #toast{position:absolute;bottom:12px;right:12px;background:#ffd76a;color:#122b18;border-radius:8px;padding:9px 13px;font-weight:700;display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="land" width="1280" height="720"></canvas>
+  <div id="hud">
+    <div class="panel"><h1>🌲 Bertahan di Rimba</h1><p>Penjelajah Iskandar &nbsp;·&nbsp; Skor: <b id="score">0</b> &nbsp;·&nbsp; Hari <b id="day">1</b></p></div>
+    <div class="panel"><h2>Siang &amp; Malam</h2><div class="bar day"><i id="dayBar" style="width:10%"></i></div><p><b id="phase">☀️ Siang</b> &nbsp;·&nbsp; Waktu <b id="clock">06:00</b><br>Api unggun: <b id="fire">belum dibuat</b> · Pondok: <b id="shelter">belum dibuat</b></p></div>
+    <div class="panel"><h2>Kesehatan &amp; Lapar</h2><div class="bar"><i id="healthBar" style="width:100%"></i></div><p>❤️ Kesehatan <b id="health">100</b>% · 🍖 Lapar <b id="hunger">100</b>%</p><div class="bar hunger"><i id="hungerBar" style="width:100%"></i></div></div>
+    <div class="panel"><h2>Inventaris</h2><p>🪵 Kayu <b id="wood">0</b> &nbsp;·&nbsp; 🪨 Batu <b id="stone">0</b><br>🫐 Makanan <b id="food">1</b> &nbsp;·&nbsp; 🐺 Serigala: <b id="wolves">0</b></p></div>
+  </div>
+  <div id="help">🕹️ <b>W A S D / panah</b> berjalan &nbsp;·&nbsp; <b>E</b> kumpulkan kayu / batu / buah &nbsp;·&nbsp; <b>B</b> bangun api unggun lalu pondok &nbsp;·&nbsp; <b>F</b> makan &nbsp;·&nbsp; <b>SPASI</b> pukul serigala &nbsp;·&nbsp; <b>R</b> mulai lagi<br>Kumpulkan, bangun api sebelum malam, dan bertahan sampai fajar Hari 4.</div>
+  <div id="toast"></div>
+  <div id="msg"><h2 id="msgTitle"></h2><p id="msgText"></p><button onclick="resetGame()">🌲 Bertahan Lagi</button></div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById('land'),ctx=cv.getContext('2d');
+function fit(){cv.width=innerWidth;cv.height=innerHeight} addEventListener('resize',fit); fit();
+const TAU=Math.PI*2, rand=(a,b)=>a+Math.random()*(b-a);
+let me,trees,bushes,stones,wolves,fire,shelter,keys={},score=0,health=100,hunger=100,wood=0,stone=0,food=1,day=1,clock=6,over=false,t=0,swing=0;
+function resetGame(){
+  me={x:cv.width/2,y:cv.height/2,hp:100};
+  trees=[]; for(let i=0;i<9;i++) trees.push({x:rand(80,cv.width-80),y:rand(150,cv.height-80),n:3});
+  bushes=[]; for(let i=0;i<5;i++) bushes.push({x:rand(80,cv.width-80),y:rand(150,cv.height-80),n:2});
+  stones=[]; for(let i=0;i<6;i++) stones.push({x:rand(80,cv.width-80),y:rand(150,cv.height-80),n:2});
+  wolves=[]; fire=null; shelter=null;
+  score=0;health=100;hunger=100;wood=0;stone=0;food=1;day=1;clock=6;over=false;swing=0;
+  document.getElementById('msg').style.display='none'; updateHud();
+}
+function toast(s){const e=document.getElementById('toast');e.textContent=s;e.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>e.style.display='none',2200)}
+function isNight(){return clock>=18||clock<6}
+function updateHud(){
+  document.getElementById('score').textContent=score;
+  document.getElementById('day').textContent=day;
+  document.getElementById('health').textContent=Math.max(0,Math.round(health));
+  document.getElementById('healthBar').style.width=Math.max(0,health)+'%';
+  document.getElementById('hunger').textContent=Math.max(0,Math.round(hunger));
+  document.getElementById('hungerBar').style.width=Math.max(0,hunger)+'%';
+  document.getElementById('wood').textContent=wood;
+  document.getElementById('stone').textContent=stone;
+  document.getElementById('food').textContent=food;
+  document.getElementById('wolves').textContent=wolves.length;
+  document.getElementById('fire').textContent=fire?'🔥 menyala':'belum dibuat';
+  document.getElementById('shelter').textContent=shelter?'⛺ sudah berdiri':'belum dibuat';
+  document.getElementById('phase').textContent=isNight()?'🌙 Malam — serigala aktif':'☀️ Siang';
+  const hh=Math.floor(clock), mm=Math.floor((clock-hh)*60);
+  document.getElementById('clock').textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+  document.getElementById('dayBar').style.width=(((clock-6+24)%24)/24*100)+'%';
+}
+function endGame(win,title,text){over=true;document.getElementById('msgTitle').textContent=title;document.getElementById('msgText').textContent=text;document.getElementById('msg').style.display='block'}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;
+  if(e.key===' '){e.preventDefault();swing=12}
+  if(e.key.toLowerCase()==='r')resetGame();
+  if(e.key.toLowerCase()==='e')gather();
+  if(e.key.toLowerCase()==='b')build();
+  if(e.key.toLowerCase()==='f')eat();
+});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+function nearest(list){let best=null,bd=1e9;for(const o of list){if(o.n<=0)continue;const d=Math.hypot(me.x-o.x,me.y-o.y);if(d<bd){bd=d;best=o}}return bd<70?best:null}
+function gather(){
+  if(over)return;
+  const tr=nearest(trees); if(tr){tr.n--;wood++;score+=10;toast('🪵 Kayu didapat! Kayu: '+wood);updateHud();return}
+  const bu=nearest(bushes); if(bu){bu.n--;food++;score+=15;toast('🫐 Buah didapat! Makanan: '+food);updateHud();return}
+  const st=nearest(stones); if(st){st.n--;stone++;score+=10;toast('🪨 Batu didapat! Batu: '+stone);updateHud();return}
+  toast('Tidak ada yang bisa dikumpulkan di sini — dekati pohon, semak buah, atau batu.');
+}
+function build(){
+  if(over)return;
+  if(!fire){
+    if(wood>=3&&stone>=2){wood-=3;stone-=2;fire={x:me.x+60,y:me.y};score+=50;toast('🔥 Api unggun menyala! Aman dari serigala di dekat api.')}
+    else toast('⚠️ Api unggun butuh 3 kayu + 2 batu. Kamu punya '+wood+' kayu, '+stone+' batu.');
+  } else if(!shelter){
+    if(wood>=4&&stone>=2){wood-=4;stone-=2;shelter={x:fire.x+90,y:fire.y};score+=80;toast('⛺ Pondok berdiri! Kesehatan pulih lebih cepat di dekat pondok.')}
+    else toast('⚠️ Pondok butuh 4 kayu + 2 batu. Kamu punya '+wood+' kayu, '+stone+' batu.');
+  } else toast('Api dan pondok sudah jadi — fokus bertahan sampai fajar Hari 4.');
+  updateHud();
+}
+function eat(){
+  if(over)return;
+  if(food>0){food--;hunger=Math.min(100,hunger+35);score+=5;toast('🍽️ Makan — lapar pulih!');}
+  else toast('⚠️ Tidak ada makanan — kumpulkan buah dari semak (E).');
+  updateHud();
+}
+function step(){
+  t+=0.016;
+  if(!over){
+    let dx=0,dy=0;
+    if(keys['w']||keys['arrowup'])dy-=1; if(keys['s']||keys['arrowdown'])dy+=1;
+    if(keys['a']||keys['arrowleft'])dx-=1; if(keys['d']||keys['arrowright'])dx+=1;
+    if(dx||dy){const m=Math.hypot(dx,dy);me.x+=dx/m*3.2;me.y+=dy/m*3.2}
+    me.x=Math.max(24,Math.min(cv.width-24,me.x)); me.y=Math.max(110,Math.min(cv.height-24,me.y));
+    clock+=0.016/6; // ~6 detik per jam game; sehari ~2,5 menit
+    if(clock>=24){clock-=24;day++;toast('🌅 Hari '+day+' — kamu masih hidup!');score+=50;
+      if(day>=4){endGame(true,'🌅 Kamu Bertahan!','Skor '+score+' · Hari '+day+'. Api menyala, pondok berdiri, dan fajar Hari 4 datang — Iskandar selamat dari rimba!')}}
+    hunger=Math.max(0,hunger-0.008); if(hunger<=0)health-=0.03;
+    if(shelter&&Math.hypot(me.x-shelter.x,me.y-shelter.y)<120)health=Math.min(100,health+0.05);
+    if(isNight()&&wolves.length<2&&Math.random()<0.004)wolves.push({x:rand(60,cv.width-60),y:120,hp:40,cd:0});
+    if(!isNight()&&wolves.length&&Math.random()<0.01)wolves.pop();
+    for(const w of wolves){
+      const d=Math.hypot(me.x-w.x,me.y-w.y), nearFire=fire&&Math.hypot(me.x-fire.x,me.y-fire.y)<130;
+      const a=Math.atan2(me.y-w.y,me.x-w.x);
+      if(d>110||!nearFire){w.x+=Math.cos(a)*(nearFire?0.6:1.7);w.y+=Math.sin(a)*(nearFire?0.6:1.7)}
+      w.cd--;
+      if(d<36&&w.cd<=0){w.cd=70;health-=9;toast('🐺 Serigala menyerang! Pukul dengan SPASI atau lari ke api unggun.')}
+      if(swing>0&&d<70){w.hp-=2;if(w.hp<=0){wolves.splice(wolves.indexOf(w),1);score+=100;toast('🐺 Serigala kabur! +100 skor')}}
+    }
+    if(swing>0)swing--;
+    if(health<=0){health=0;updateHud();endGame(false,'💀 Tidak Bertahan','Skor akhir '+score+' · Hari '+day+'. Kesehatan habis — kumpulkan buah, makan (F), dan bangun api sebelum malam.')}
+    updateHud();
+  }
+  // --- dunia: siang / malam ---
+  const night=isNight();
+  const g=ctx.createLinearGradient(0,0,0,cv.height);
+  if(night){g.addColorStop(0,'#0d2417');g.addColorStop(1,'#071a10')}else{g.addColorStop(0,'#7ec850');g.addColorStop(1,'#3e8f3a')}
+  ctx.fillStyle=g;ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle=night?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)';ctx.lineWidth=1;
+  for(let x=0;x<cv.width;x+=64){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,cv.height);ctx.stroke()}
+  for(let y=0;y<cv.height;y+=64){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cv.width,y);ctx.stroke()}
+  // matahari / bulan + kompas waktu
+  ctx.fillStyle=night?'#f4f1de':'#ffd76a';ctx.beginPath();ctx.arc(cv.width-110,110,night?26:32,0,TAU);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='bold 13px Georgia';ctx.textAlign='center';
+  ctx.fillText(night?'🌙 MALAM':'☀️ SIANG',cv.width-110,165);
+  ctx.fillText('HARI '+day+' · '+(night?'SERIGALA AKTIF':'AMAN BERKUMPUL'),cv.width-110,185);
+  // sungai
+  ctx.fillStyle=night?'#1d4e6b':'#4db2e8';ctx.beginPath();ctx.ellipse(cv.width*0.82,cv.height*0.75,150,44,0.4,0,TAU);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='bold 12px Georgia';ctx.fillText('💧 SUNGAI',cv.width*0.82,cv.height*0.75);
+  for(const s of stones){if(s.n<=0)continue;ctx.fillStyle='#8d99ae';ctx.beginPath();ctx.arc(s.x,s.y,16,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px Georgia';ctx.fillText('🪨 BATU ×'+s.n,s.x,s.y-24)}
+  for(const b of bushes){if(b.n<=0)continue;ctx.fillStyle='#2d6a2e';ctx.beginPath();ctx.arc(b.x,b.y,22,0,TAU);ctx.fill();ctx.fillStyle='#e63946';for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(b.x-10+i*7,b.y-6+(i%2)*10,4,0,TAU);ctx.fill()}ctx.fillStyle='#fff';ctx.font='bold 11px Georgia';ctx.fillText('🫐 BUAH ×'+b.n,b.x,b.y-30)}
+  for(const tr of trees){if(tr.n<=0)continue;ctx.fillStyle='#5b3a1e';ctx.fillRect(tr.x-5,tr.y,10,26);ctx.fillStyle='#1b5e20';ctx.beginPath();ctx.arc(tr.x,tr.y-8,26,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px Georgia';ctx.fillText('🌲 KAYU ×'+tr.n,tr.x,tr.y-42)}
+  if(fire){ctx.fillStyle='rgba(255,140,0,.25)';ctx.beginPath();ctx.arc(fire.x,fire.y,90,0,TAU);ctx.fill();
+    ctx.fillStyle='#5b3a1e';ctx.fillRect(fire.x-16,fire.y-4,32,8);ctx.fillStyle='#ff8c00';ctx.beginPath();ctx.arc(fire.x,fire.y-8,14+Math.sin(t*6)*3,0,TAU);ctx.fill();
+    ctx.fillStyle='#ffd76a';ctx.beginPath();ctx.arc(fire.x,fire.y-10,7,0,TAU);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 12px Georgia';ctx.fillText('🔥 API UNGGUN',fire.x,fire.y+34)}
+  if(shelter){ctx.fillStyle='#8b5a2b';ctx.beginPath();ctx.moveTo(shelter.x-42,shelter.y+24);ctx.lineTo(shelter.x,shelter.y-34);ctx.lineTo(shelter.x+42,shelter.y+24);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 12px Georgia';ctx.fillText('⛺ PONDOK',shelter.x,shelter.y+42)}
+  for(const w of wolves){ctx.fillStyle='#5d5d6e';ctx.beginPath();ctx.ellipse(w.x,w.y,24,13,0,0,TAU);ctx.fill();
+    ctx.fillStyle='#5d5d6e';ctx.beginPath();ctx.moveTo(w.x+18,w.y-8);ctx.lineTo(w.x+28,w.y-18);ctx.lineTo(w.x+26,w.y-2);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#ff3b30';ctx.beginPath();ctx.arc(w.x+12,w.y-4,3,0,TAU);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 12px Georgia';ctx.fillText('🐺 SERIGALA · '+Math.max(0,Math.round(w.hp)),w.x,w.y-28)}
+  // karakter
+  ctx.fillStyle='#f4a261';ctx.beginPath();ctx.arc(me.x,me.y-14,11,0,TAU);ctx.fill();
+  ctx.fillStyle='#2a9d8f';ctx.fillRect(me.x-11,me.y-6,22,26);
+  ctx.fillStyle='#264653';ctx.fillRect(me.x-11,me.y+18,9,12);ctx.fillRect(me.x+2,me.y+18,9,12);
+  if(swing>0){ctx.strokeStyle='#ffd76a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(me.x,me.y,44,-0.6,0.9);ctx.stroke()}
+  ctx.fillStyle='#fff';ctx.font='bold 13px Georgia';ctx.fillText('🧑 ISKANDAR',me.x,me.y+48);
+  if(night){ctx.fillStyle='rgba(4,10,20,.45)';ctx.fillRect(0,0,cv.width,cv.height);
+    if(fire){const rg=ctx.createRadialGradient(fire.x,fire.y,10,fire.x,fire.y,150);rg.addColorStop(0,'rgba(255,180,60,.55)');rg.addColorStop(1,'rgba(255,180,60,0)');ctx.fillStyle=rg;ctx.beginPath();ctx.arc(fire.x,fire.y,150,0,TAU);ctx.fill()}}
+  requestAnimationFrame(step);
+}
+resetGame(); step();
+</script>
+</body>
+</html>
